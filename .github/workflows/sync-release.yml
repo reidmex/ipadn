@@ -1,10 +1,8 @@
 name: Sync Upstream Release
 
 on:
-  # 每天 UTC 时间 0 点运行一次（鉴于上游公开库已归档，你也可以手动触发一次后注释掉定时任务）
   schedule:
     - cron: '0 0 * * *'
-  # 允许在 GitHub Actions 页面手动点击触发
   workflow_dispatch:
 
 permissions:
@@ -44,16 +42,17 @@ jobs:
 
           echo "开始同步新版本 $LATEST_TAG ..."
 
-          # 3. 从上游仓库拉取对应的 Git Tag 并推送到自己的仓库
-          git remote add upstream "https://github.com"
+          # 3. 从上游仓库拉取对应的 Git Tag 并推送到自己的仓库（已补全仓库路径）
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream "https://github.com{UPSTREAM_REPO}.git"
           git fetch upstream tag "$LATEST_TAG" --no-tags
-          git push origin "refs/tags/$LATEST_TAG"
+          git push origin "refs/tags/$LATEST_TAG" --force
 
           # 4. 提取 Release 标题和更新说明
           RELEASE_TITLE=$(echo "$RELEASE_JSON" | jq -r '.name // .tag_name')
           echo "$RELEASE_JSON" | jq -r '.body // ""' > release_notes.md
 
-          # 5. 下载上游 Release 的所有附件（如 iPadn-2.3.5-unsigned.ipa 等）
+          # 5. 下载上游 Release 的所有附件
           mkdir -p release_assets
           gh release download "$LATEST_TAG" --repo "$UPSTREAM_REPO" --dir release_assets || true
 
