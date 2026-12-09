@@ -23,7 +23,7 @@ jobs:
 
       - name: Fetch and sync latest release
         run: |
-          RELEASE_JSON=$(gh api repos/mengangs/ipadn/releases/latest)
+          RELEASE_JSON=$(gh api repos/$UPSTREAM_REPO/releases/latest)
           LATEST_TAG=$(echo "$RELEASE_JSON" | jq -r '.tag_name')
 
           if [ -z "$LATEST_TAG" ] || [ "$LATEST_TAG" = "null" ]; then
@@ -40,16 +40,18 @@ jobs:
 
           echo "开始同步新版本 $LATEST_TAG ..."
 
-          git remote remove upstream 2>/dev/null || true
-          git remote add upstream https://github.com
-          git fetch upstream tag "$LATEST_TAG" --no-tags
-          git push origin "refs/tags/$LATEST_TAG" --force
+          # 使用 gh 克隆上游仓库（不涉及 URL 拼接），将 Tag 推送到当前仓库
+          gh repo clone "$UPSTREAM_REPO" upstream_tmp -- --depth=1 --branch="$LATEST_TAG"
+          cd upstream_tmp
+          git push origin "refs/tags/$LATEST_TAG" --force || true
+          cd ..
+          rm -rf upstream_tmp
 
           RELEASE_TITLE=$(echo "$RELEASE_JSON" | jq -r '.name // .tag_name')
           echo "$RELEASE_JSON" | jq -r '.body // ""' > release_notes.md
 
           mkdir -p release_assets
-          gh release download "$LATEST_TAG" --repo "mengangs/ipadn" --dir release_assets || true
+          gh release download "$LATEST_TAG" --repo "$UPSTREAM_REPO" --dir release_assets || true
 
           if [ -z "$(ls -A release_assets)" ]; then
             gh release create "$LATEST_TAG" \
